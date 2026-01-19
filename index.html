@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>AI GUARDIAN - 2s INTERVAL SYSTEM</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&display=swap');
+
+        body {
+            background-color: #020508;
+            color: #00ff00; /* 기본 테마: 초록색 */
+            font-family: 'Orbitron', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            text-transform: uppercase;
+        }
+
+        /* 상단 상태 인디케이터 */
+        #status-display {
+            font-size: 3.5rem;
+            font-weight: 900;
+            margin-bottom: 15px;
+            transition: all 0.5s ease;
+            text-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
+        }
+
+        /* 2초 타이머 게이지 */
+        #timer-bar-container {
+            width: 500px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            margin-bottom: 20px;
+        }
+        #timer-bar-fill {
+            width: 100%;
+            height: 100%;
+            background: #fff;
+            animation: timer 2s linear infinite;
+        }
+        @keyframes timer {
+            from { width: 100%; }
+            to { width: 0%; }
+        }
+
+        /* 비디오 컨테이너 */
+        #main-frame {
+            position: relative;
+            padding: 8px;
+            border: 2px solid #00ff00;
+            background: rgba(0, 255, 0, 0.05);
+            transition: all 0.5s ease;
+        }
+
+        canvas {
+            display: block;
+            width: 480px !important;
+            height: auto !important;
+            filter: sepia(50%) hue-rotate(80deg) brightness(1.1); /* 초록색 필터 느낌 */
+        }
+
+        /* 상태별 클래스 */
+        .safe { color: #00ff00 !important; text-shadow: 0 0 20px #00ff00 !important; }
+        .safe-border { border-color: #00ff00 !important; box-shadow: 0 0 30px rgba(0, 255, 0, 0.2); }
+
+        .warning { color: #ff0000 !important; text-shadow: 0 0 20px #ff0000 !important; }
+        .warning-border { border-color: #ff0000 !important; box-shadow: 0 0 40px rgba(255, 0, 0, 0.5); animation: shake 0.1s infinite; }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px); }
+            50% { transform: translate(-1px, -2px); }
+            100% { transform: translate(1px, 1px); }
+        }
+
+        /* 하단 로그 창 */
+        #log-box {
+            margin-top: 20px;
+            width: 500px;
+            height: 60px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #333;
+            padding: 10px;
+            font-size: 0.8rem;
+            color: #aaa;
+            overflow: hidden;
+        }
+
+        button {
+            margin-top: 30px;
+            padding: 15px 50px;
+            background: transparent;
+            color: #00ff00;
+            border: 2px solid #00ff00;
+            font-family: 'Orbitron', sans-serif;
+            cursor: pointer;
+            letter-spacing: 3px;
+        }
+        button:hover { background: #00ff00; color: #000; }
+    </style>
+</head>
+<body>
+
+    <div id="status-display" class="safe">SCANNING...</div>
+    
+    <div id="timer-bar-container">
+        <div id="timer-bar-fill"></div>
+    </div>
+
+    <div id="main-frame" class="safe-border">
+        <div id="webcam-container"></div>
+    </div>
+
+    <div id="log-box">SYSTEM IDLE - PRESS START TO INITIALIZE</div>
+
+    <button type="button" id="start-btn" onclick="init()">INITIATE SYSTEM</button>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <script type="text/javascript">
+        const URL = "https://teachablemachine.withgoogle.com/models/mYV-KxudQ/";
+        let model, webcam, maxPredictions;
+        let latestPrediction = "";
+
+        async function init() {
+            document.getElementById("start-btn").style.display = "none";
+            document.getElementById("log-box").innerText = "LOADING CORE ENGINE...";
+
+            model = await tmImage.load(URL + "model.json", URL + "metadata.json");
+            maxPredictions = model.getTotalClasses();
+
+            webcam = new tmImage.Webcam(480, 480, true);
+            await webcam.setup();
+            await webcam.play();
+            window.requestAnimationFrame(loop);
+
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            
+            // ★ 2초마다 상태를 체크하는 인터벌 실행
+            setInterval(analyzeStatus, 2000);
+            document.getElementById("log-box").innerText = "SYSTEM ONLINE. MONITORING START.";
+        }
+
+        async function loop() {
+            webcam.update();
+            const prediction = await model.predict(webcam.canvas);
+            
+            // 실시간으로 가장 높은 확률의 상태를 저장
+            let highestProb = 0;
+            for (let i = 0; i < maxPredictions; i++) {
+                if (prediction[i].probability > highestProb) {
+                    highestProb = prediction[i].probability;
+                    latestPrediction = prediction[i].className;
+                }
+            }
+            window.requestAnimationFrame(loop);
+        }
+
+        // 2초마다 호출되는 분석 함수
+        function analyzeStatus() {
+            const display = document.getElementById("status-display");
+            const frame = document.getElementById("main-frame");
+            const logBox = document.getElementById("log-box");
+
+            // '정면' 혹은 'Class 1' 혹은 'Normal' - 본인의 모델 클래스명에 맞춰 수정
+            const isLookingForward = (latestPrediction === "Class 1" || latestPrediction === "정면" || latestPrediction === "Normal");
+
+            if (isLookingForward) {
+                display.innerText = "STATUS: SAFE";
+                display.className = "safe";
+                frame.className = "safe-border";
+                updateLog("GAZE DETECTED - STABLE");
+            } else {
+                display.innerText = "WARNING: ALERT";
+                display.className = "warning";
+                frame.className = "warning-border";
+                updateLog("DISRUPTION DETECTED: " + latestPrediction);
+                playBeep(); // 선택 사항: 경고음
+            }
+        }
+
+        function updateLog(msg) {
+            const logBox = document.getElementById("log-box");
+            const now = new Date();
+            logBox.innerHTML = `[${now.toLocaleTimeString()}] ${msg}<br>` + logBox.innerHTML;
+        }
+
+        function playBeep() {
+            // 브라우저 정책상 첫 클릭 이후 소리 재생 가능
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(440, audioCtx.currentTime); 
+            oscillator.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.1);
+        }
+    </script>
+</body>
+</html>
